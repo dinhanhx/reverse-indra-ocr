@@ -1,0 +1,56 @@
+[project]
+name = "indra-torch"
+version = "0.1.0"
+description = "PyTorch re-implementation of the Indra OCR 1.2.0 ONNX models, drop-in for indra-ocr"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "indra-ocr==1.2.0",
+    "numpy>=2.0",
+    "onnx>=1.17",
+]
+
+[project.optional-dependencies]
+# Pick exactly one: `uv sync --extra cpu` or `uv sync --extra gpu`
+cpu = ["torch==2.15.0"]
+gpu = ["torch==2.15.0"]
+
+[dependency-groups]
+dev = [
+    "onnxruntime>=1.20",  # reference backend for parity tests and capture
+    "onnxsim>=0.4",
+    "safetensors>=0.4",
+    "pytest>=8",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu132", extra = "gpu" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu132"  # CUDA 13.2; needs an NVIDIA driver that supports CUDA >= 13.2
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "indra_torch"
+module-root = ""
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
