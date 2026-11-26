@@ -4,7 +4,7 @@ Hand-written `nn.Module`s for the ONNX graphs in `models/indra-ocr/`, with weigh
 initializers. They are checked against onnxruntime and can stand in for onnxruntime inside the upstream
 `indra-ocr==1.2.0` pipeline.
 
-## Setup (CPU)
+## Setup
 
 The model weights are not in this repo (`models/` is git-ignored; datalab OpenRAIL-M license). Fetch them
 from Hugging Face at the pinned tag:
@@ -14,11 +14,22 @@ git lfs install
 git clone --branch v1.2.0 https://huggingface.co/datalab-to/indra-ocr models/indra-ocr
 ```
 
+Dependencies are managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`). Pick one torch build:
+
 ```bash
-uv venv .venv --python 3.12
-uv pip install --python .venv torch --index-url https://download.pytorch.org/whl/cpu
-uv pip install --python .venv onnx onnxruntime onnxsim indra-ocr==1.2.0 safetensors numpy pillow pytest
+uv sync --extra cpu   # torch 2.15.0+cpu
+uv sync --extra gpu   # torch 2.15.0+cu132: NVIDIA driver supporting CUDA >= 13.2
 ```
+
+The `dev` group (onnxruntime, onnxsim, safetensors, pytest) is installed by default; `--no-dev` skips it.
+
+### Device
+Everything runs on CPU unless told otherwise:
+
+| setting | effect |
+|---|---|
+| `INDRA_TORCH_DEVICE=cuda` (or `install(device="cuda")`, `TorchSession(..., device="cuda")`) | run the models on the GPU |
+| `INDRA_TORCH_TF32=1` | allow TF32 on CUDA. It is off by default because with it on, 48 of 137 parity tests failed on an RTX 3060. Turning TF32 off changes process-wide `torch.backends` flags. |
 
 ## Use
 
@@ -31,7 +42,7 @@ for _, page in conv.convert("assets/sample.jpeg"):
     print(page.markdown)
 ```
 
-CLI: `PYTHONPATH=. .venv/bin/python scripts/run_ocr.py --backend torch|ort assets/*.png --out out/`
+CLI: `uv run python scripts/run_ocr.py --backend torch|ort assets/*.png --out out/` (prefix `INDRA_TORCH_DEVICE=cuda` for GPU)
 
 A single model: `TorchSession("models/indra-ocr/rec.onnx").run(None, {"x": x, "widths": w})`, or use the
 module itself via `indra_torch.models.REGISTRY["rec"](path)`.
@@ -64,7 +75,7 @@ Used to read the graphs before writing each module:
 
 | tool | what it does |
 |---|---|
-| `tools/inspect_onnx.py SRC_DIR DST_DIR` | for each `*.onnx`, writes `DST_DIR/<model>.txt`: I/O names, shapes and dtypes, an op histogram, initializers, and every node with its attributes. Not committed (`docs/graphs/` is git-ignored): run `.venv/bin/python tools/inspect_onnx.py models/indra-ocr docs/graphs` to regenerate them. |
+| `tools/inspect_onnx.py SRC_DIR DST_DIR` | for each `*.onnx`, writes `DST_DIR/<model>.txt`: I/O names, shapes and dtypes, an op histogram, initializers, and every node with its attributes. Not committed (`docs/graphs/` is git-ignored): run `uv run python tools/inspect_onnx.py models/indra-ocr docs/graphs` to regenerate them. |
 | `tools/consts.py MODEL.onnx [PATTERN]` | prints the values of Constant nodes (and of initializers whose name matches PATTERN): scales, frequencies, reshape targets |
 
 Recipe for a new or changed graph:
@@ -75,11 +86,12 @@ Recipe for a new or changed graph:
 ## Verify
 
 ```bash
-.venv/bin/python scripts/capture.py fixtures assets/*.*  # record ORT feeds/outputs per model
-.venv/bin/pytest -q                                      # torch vs ORT: ints exact, floats atol=max(1e-4, 2e-5*max|ref|)
-PYTHONPATH=. .venv/bin/python scripts/run_ocr.py --backend ort   --out out/ort   assets/*.*
-PYTHONPATH=. .venv/bin/python scripts/run_ocr.py --backend torch --out out/torch assets/*.*
-diff -r out/ort out/torch                                # expect no output
+uv run python scripts/capture.py fixtures assets/*.*   # record ORT feeds/outputs per model
+uv run pytest -q                                        # torch (CPU) vs ORT: ints exact, floats atol=max(1e-4, 2e-5*max|ref|)
+INDRA_TORCH_DEVICE=cuda uv run pytest -q                # same on GPU (after `uv sync --extra gpu`)
+uv run python scripts/run_ocr.py --backend ort   --out out/ort   assets/*.*
+uv run python scripts/run_ocr.py --backend torch --out out/torch assets/*.*
+diff -r out/ort out/torch                               # expect no output
 ```
 
 Tests:
