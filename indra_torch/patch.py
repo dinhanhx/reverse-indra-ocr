@@ -15,7 +15,8 @@ from .session import TorchSession
 _ORT = ort.InferenceSession
 
 
-def install(device: str = "cpu") -> None:
+def install(device: str | None = None) -> None:
+    """device: "cpu", "cuda", ...; None reads INDRA_TORCH_DEVICE (default cpu)."""
     def factory(path, sess_options=None, providers=None, **kw):
         if Path(str(path)).stem in REGISTRY:
             return TorchSession(path, device=device)
