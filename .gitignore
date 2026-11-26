@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Upstream model weights: a separate HF git clone (247 MB, datalab OpenRAIL-M license; do not redistribute)
+models/
+
+# Generated test data and outputs
+fixtures
+out/
+*.npz
+
+# Graph dumps: regenerate with tools/inspect_onnx.py
+docs/graphs/
